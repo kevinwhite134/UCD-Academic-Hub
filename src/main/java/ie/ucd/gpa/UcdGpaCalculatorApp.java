@@ -83,6 +83,7 @@ public final class UcdGpaCalculatorApp extends Application {
     static final DecimalFormat GPA_FORMAT = new DecimalFormat("0.00");
     private static final DecimalFormat POINT_FORMAT = new DecimalFormat("0.0");
     private static final DecimalFormat PERCENT_FORMAT = new DecimalFormat("0.#");
+    private static final DateTimeFormatter SHORT_DATE_FORMAT = DateTimeFormatter.ofPattern("d MMM");
     private static final DateTimeFormatter DATE_FORMAT = DateTimeFormatter.ofPattern("d MMM yyyy");
     private static final DateTimeFormatter CALENDAR_DATE_FORMAT = DateTimeFormatter.ofPattern("EEEE, d MMM yyyy");
     private static final List<String> PRIORITIES = List.of("Critical", "High", "Normal", "Low");
@@ -311,7 +312,6 @@ public final class UcdGpaCalculatorApp extends Application {
                     event.consume();
                 }
             });
-            addHoverMotion(item, 1.035);
             items.add(item);
         }
         ResponsiveDashboardPane overview = new ResponsiveDashboardPane(
@@ -320,13 +320,12 @@ public final class UcdGpaCalculatorApp extends Application {
         return overview;
     }
 
-    private ResponsiveDashboardPane buildSummaryStrip() {
-        OptionalDouble gpa = AcademicCalculations.currentGpa(state);
+    private Region buildSummaryStrip() {
         List<DeadlineItem> deadlines = upcomingAssessmentDeadlines(1);
         String nextDeadline = deadlines.isEmpty() ? "None" : relativeDate(deadlines.getFirst().dueDate());
 
         ResponsiveDashboardPane strip = new ResponsiveDashboardPane(220, 4, 14,
-                metricCard("Current GPA", gpa.isPresent() ? GPA_FORMAT.format(gpa.getAsDouble()) : "-", "Completed modules with credits"),
+                metricCard("Current Grade Average", gradeAverageText(state.assessments()), ""),
                 courseCompletionCard(),
                 metricCard("On-track GPA", projectedGpa()
                         .stream()
@@ -336,7 +335,7 @@ public final class UcdGpaCalculatorApp extends Application {
                 metricCard("Next Deadline", nextDeadline, deadlines.isEmpty() ? "No upcoming dates" : deadlineTitle(deadlines.getFirst()))
         );
         strip.getStyleClass().add("metric-strip");
-        return strip;
+        return new ResponsiveCalendarPane(strip, 922);
     }
 
     private OptionalDouble overallCourseCompletion() {
@@ -409,7 +408,6 @@ public final class UcdGpaCalculatorApp extends Application {
         card.getStyleClass().add("metric-card");
         card.setMinWidth(190);
         HBox.setHgrow(card, Priority.ALWAYS);
-        addHoverMotion(card, 1.018);
         return card;
     }
 
@@ -422,7 +420,6 @@ public final class UcdGpaCalculatorApp extends Application {
         card.getStyleClass().add("metric-card");
         card.setMinWidth(190);
         HBox.setHgrow(card, Priority.ALWAYS);
-        addHoverMotion(card, 1.018);
         return card;
     }
 
@@ -461,7 +458,8 @@ public final class UcdGpaCalculatorApp extends Application {
 
         Label securedStat = courseProgressStat("Got", secured, "#00e5ff");
         Label completedStat = courseProgressStat("Complete", completed, "#647884");
-        HBox stats = new HBox(10, securedStat, completedStat);
+        Label lostStat = courseProgressStat("Lost", Math.max(0.0, completed - secured), "#00e5ff");
+        HBox stats = new HBox(10, securedStat, completedStat, lostStat);
         stats.setAlignment(Pos.CENTER);
 
         VBox wheel = new VBox(5, canvas, stats);
@@ -569,14 +567,15 @@ public final class UcdGpaCalculatorApp extends Application {
         Label complete = progressStat("Complete", progress.completedWeight(), "#162b39", module);
         Label passMark = progressStat("Pass mark", module.passGrade(), "#9a6a00", module);
         passMark.setTextFill(Color.web(module.colour()));
-        Label remaining = progressStat("Remaining", progress.remainingWeight(), "#647884", module);
-        HBox stats = new HBox(10, complete, passMark, remaining);
+        double lost = Math.max(0.0,
+                AcademicCalculations.gradedWeight(state.assessmentsFor(module.id())) - progress.securedGrade());
+        Label lostStat = progressStat("Lost", lost, "#647884", module);
+        HBox stats = new HBox(10, complete, passMark, lostStat);
         stats.setAlignment(Pos.CENTER);
 
         VBox wheel = new VBox(7, graphic, stats);
         wheel.getStyleClass().add("module-progress-wheel");
         wheel.setAlignment(Pos.CENTER);
-        addHoverMotion(wheel, 1.035);
         return wheel;
     }
 
@@ -676,6 +675,7 @@ public final class UcdGpaCalculatorApp extends Application {
 
         Label awaitingGrade = new Label("No score");
         awaitingGrade.getStyleClass().add("assessment-no-score-pill");
+        awaitingGrade.setMinWidth(Region.USE_PREF_SIZE);
         awaitingGrade.setVisible(assessment.completed() && assessment.grade() == null);
         awaitingGrade.setManaged(awaitingGrade.isVisible());
 
@@ -694,11 +694,15 @@ public final class UcdGpaCalculatorApp extends Application {
         grade.setPromptText("0-100");
         grade.getStyleClass().add("dashboard-grade-field");
         grade.setPrefWidth(58);
+        grade.setMinWidth(58);
+        grade.setMaxWidth(58);
         Label suffix = new Label("%");
         suffix.getStyleClass().add("small-label");
 
-        HBox gradeRow = new HBox(6, gradeLabel, grade, suffix, awaitingGrade);
-        gradeRow.setAlignment(Pos.CENTER_LEFT);
+        suffix.setMinWidth(Region.USE_PREF_SIZE);
+        FlowPane gradeControls = new FlowPane(6, 6, grade, suffix, awaitingGrade);
+        gradeControls.setAlignment(Pos.CENTER_LEFT);
+        VBox gradeRow = new VBox(4, gradeLabel, gradeControls);
         gradeRow.getStyleClass().add("dashboard-grade-row");
         gradeRow.setVisible(assessment.completed());
         gradeRow.setManaged(assessment.completed());
@@ -818,7 +822,8 @@ public final class UcdGpaCalculatorApp extends Application {
     }
 
     private VBox buildModuleCard(AcademicModule module, boolean showActions) {
-        ModuleProgress progress = AcademicCalculations.progressFor(module, state.assessmentsFor(module.id()));
+        List<AssessmentEntry> assessments = state.assessmentsFor(module.id());
+        ModuleProgress progress = AcademicCalculations.progressFor(module, assessments);
 
         Label code = new Label(module.moduleCode().isBlank() ? "Module" : module.moduleCode());
         code.getStyleClass().add("eyebrow");
@@ -838,6 +843,8 @@ public final class UcdGpaCalculatorApp extends Application {
         Label nextAssessment = new Label(nextAssessmentText(module));
         nextAssessment.getStyleClass().add("next-deadline");
         nextAssessment.setWrapText(true);
+        nextAssessment.setMinWidth(0);
+        nextAssessment.setMaxWidth(Double.MAX_VALUE);
 
         Label weightStatus = new Label("Assessment weights: " + moduleValue(progress.totalWeight(), module));
         weightStatus.getStyleClass().add(progress.assessmentWeightsComplete() ? "ok-text" : "warning-text");
@@ -847,6 +854,7 @@ public final class UcdGpaCalculatorApp extends Application {
                 header,
                 moduleProgressWheel(progress, module),
                 buildMaximumPossibleSummary(progress, module),
+                buildModuleAverageSummary(assessments),
                 buildDashboardAssessmentChecklist(module),
                 nextAssessment,
                 new HBox(6, weightStatus, spacer(), credits)
@@ -856,7 +864,6 @@ public final class UcdGpaCalculatorApp extends Application {
         card.setMaxWidth(Double.MAX_VALUE);
         card.setMinWidth(0);
         card.setStyle(moduleCardStyle(module.colour()));
-        addHoverMotion(card, 1.012);
 
         if (showActions) {
             Button open = new Button("Open Module");
@@ -893,6 +900,22 @@ public final class UcdGpaCalculatorApp extends Application {
         result.getStyleClass().add("target-result");
         result.setAlignment(Pos.CENTER_LEFT);
         return new VBox(4, title, result);
+    }
+
+    private HBox buildModuleAverageSummary(List<AssessmentEntry> assessments) {
+        Label title = new Label("Average score per test");
+        title.getStyleClass().add("target-message");
+        Label score = new Label(gradeAverageText(assessments));
+        score.getStyleClass().add("target-grade-result");
+        HBox summary = new HBox(7, title, spacer(), score);
+        summary.getStyleClass().addAll("target-result", "module-average-summary");
+        summary.setAlignment(Pos.CENTER_LEFT);
+        return summary;
+    }
+
+    private String gradeAverageText(List<AssessmentEntry> assessments) {
+        OptionalDouble average = AcademicCalculations.averageAssessmentGrade(assessments);
+        return average.isPresent() ? percent(average.getAsDouble()) : "-";
     }
 
     private Label targetMessage(String text) {
@@ -1090,13 +1113,7 @@ public final class UcdGpaCalculatorApp extends Application {
         ComboBox<String> dueMode = new ComboBox<>();
         dueMode.getItems().addAll("Exact date", "Term week");
         dueMode.setValue(editingAssessment != null && editingAssessment.termWeek() != null ? "Term week" : "Exact date");
-        ComboBox<Integer> dueWeek = new ComboBox<>();
-        for (int week = 1; week <= 12; week++) {
-            dueWeek.getItems().add(week);
-        }
-        dueWeek.setValue(editingAssessment != null && editingAssessment.termWeek() != null
-                ? editingAssessment.termWeek()
-                : currentTermWeek(termStart()));
+        ComboBox<Integer> dueWeek = termWeekSelector(editingAssessment == null ? null : editingAssessment.termWeek());
         DayOfWeek savedAssessmentDay = editingAssessment != null
                 && editingAssessment.termWeek() != null
                 && editingAssessment.dueDate() != null
@@ -1123,7 +1140,7 @@ public final class UcdGpaCalculatorApp extends Application {
         addFormRow(form, 5, "Term week", dueWeek);
         addFormRow(form, 6, "Weekday", dueDay);
         addFormRow(form, 7, "Status", completed);
-        addFormRow(form, 8, "Calendar", finalExam);
+        addFormRow(form, 8, "Type", finalExam);
         addFormRow(form, 9, "Grade", grade);
         addFormRow(form, 10, "Notes", notes);
         addFormRow(form, 11, "URL", url);
@@ -1397,13 +1414,7 @@ public final class UcdGpaCalculatorApp extends Application {
         ComboBox<String> dueMode = new ComboBox<>();
         dueMode.getItems().addAll("Exact date", "Term week");
         dueMode.setValue(editing && editingTask.termWeek() != null ? "Term week" : "Exact date");
-        ComboBox<Integer> dueWeek = new ComboBox<>();
-        for (int week = 1; week <= 12; week++) {
-            dueWeek.getItems().add(week);
-        }
-        dueWeek.setValue(editing && editingTask.termWeek() != null
-                ? editingTask.termWeek()
-                : currentTermWeek(termStart()));
+        ComboBox<Integer> dueWeek = termWeekSelector(editing ? editingTask.termWeek() : null);
         DayOfWeek savedTaskDay = editing
                 && editingTask.termWeek() != null
                 && editingTask.dueDate() != null
@@ -1609,15 +1620,19 @@ public final class UcdGpaCalculatorApp extends Application {
     private ScrollPane buildCalendarPage() {
         calendarFocusNodes.clear();
         LocalDate termStart = termStart();
+        TermCalendar term = new TermCalendar(termStart, state);
+        int firstWeek = term.firstWeek();
+        int lastWeek = term.lastWeek();
+        int todayWeek = term.weekOf(LocalDate.now());
+        int currentWeek = Math.clamp(todayWeek, firstWeek, lastWeek);
+        int weekCount = lastWeek - firstWeek + 1;
+        int progressColumn = weekCount + 1;
         DeadlineItem focusedDeadline = calendarFocusDeadline;
-        int focusedWeek = focusedDeadline == null ? 0 : termWeek(termStart, focusedDeadline.dueDate());
-        IntegerProperty selectedWeek = new SimpleIntegerProperty(
-                focusedWeek >= 1 && focusedWeek <= 12 ? focusedWeek : currentTermWeek(termStart)
-        );
+        boolean hasFocusedDate = focusedDeadline != null && focusedDeadline.dueDate() != null;
+        int focusedWeek = hasFocusedDate ? term.weekOf(focusedDeadline.dueDate()) : currentWeek;
+        IntegerProperty selectedWeek = new SimpleIntegerProperty(Math.clamp(focusedWeek, firstWeek, lastWeek));
         String[] selectedModuleId = {
-                focusedDeadline != null && (focusedWeek < 1 || focusedWeek > 12 || isFinalAssessment(focusedDeadline))
-                        ? focusedDeadline.moduleId()
-                        : null
+                focusedDeadline != null && !hasFocusedDate ? focusedDeadline.moduleId() : null
         };
         VBox selectedWeekItems = new VBox(10);
         Label selectedTitle = new Label();
@@ -1634,20 +1649,21 @@ public final class UcdGpaCalculatorApp extends Application {
         List<Region> moduleHighlights = new ArrayList<>();
         Runnable refreshSelection = () -> {
             if (selectedModuleId[0] == null) {
-                selectedWeekItems.getChildren().setAll(calendarItemsForWeek(termStart, selectedWeek.get()));
-                selectedTitle.setText("Week " + selectedWeek.get() + " - " + weekRange(termStart, selectedWeek.get()));
+                int week = selectedWeek.get();
+                String range = weekRange(term.startOfWeek(week));
+                selectedWeekItems.getChildren().setAll(calendarItemsForWeek(term.deadlinesIn(week)));
+                selectedTitle.setText(week >= 1 ? "Week " + week + " - " + range : range);
             } else {
                 AcademicModule selectedModule = state.moduleById(selectedModuleId[0]).orElse(null);
-                selectedWeekItems.getChildren().setAll(calendarItemsForModule(termStart, selectedModuleId[0]));
+                selectedWeekItems.getChildren().setAll(calendarItemsForModule(selectedModuleId[0]));
                 selectedTitle.setText(selectedModule == null ? "Module" : selectedModule.displayName());
             }
+            int selectedIndex = selectedWeek.get() - firstWeek;
             weekButtons.forEach(button -> button.getStyleClass().remove("week-button-active"));
-            if (selectedWeek.get() >= 1 && selectedWeek.get() <= weekButtons.size()) {
-                weekButtons.get(selectedWeek.get() - 1).getStyleClass().add("week-button-active");
-            }
+            weekButtons.get(selectedIndex).getStyleClass().add("week-button-active");
             for (int index = 0; index < weekHighlights.size(); index++) {
                 weekHighlights.get(index).getStyleClass().remove("calendar-week-selected");
-                if (index + 1 == selectedWeek.get()) {
+                if (index == selectedIndex) {
                     weekHighlights.get(index).getStyleClass().add("calendar-week-selected");
                 }
             }
@@ -1659,18 +1675,18 @@ public final class UcdGpaCalculatorApp extends Application {
             }
         };
 
-        for (int week = 1; week <= 12; week++) {
+        for (int column = 1; column <= weekCount; column++) {
             Region highlight = new Region();
             highlight.getStyleClass().add("calendar-week-highlight");
             highlight.setMouseTransparent(true);
-            timeline.add(highlight, week, 0, 1, modules.size() + 2);
+            timeline.add(highlight, column, 0, 1, modules.size() + 2);
             weekHighlights.add(highlight);
         }
         for (int row = 0; row < modules.size(); row++) {
             Region highlight = new Region();
             highlight.getStyleClass().add("calendar-module-highlight");
             highlight.setMouseTransparent(true);
-            timeline.add(highlight, 0, row + 2, 15, 1);
+            timeline.add(highlight, 0, row + 2, progressColumn + 1, 1);
             moduleHighlights.add(highlight);
         }
 
@@ -1678,12 +1694,15 @@ public final class UcdGpaCalculatorApp extends Application {
         modulesHeader.getStyleClass().add("term-axis-label");
         timeline.add(modulesHeader, 0, 0);
 
-        for (int week = 1; week <= 12; week++) {
+        for (int week = firstWeek; week <= lastWeek; week++) {
             int targetWeek = week;
-            Button weekButton = new Button(week == currentTermWeek(termStart) ? week + "\nNOW" : String.valueOf(week));
+            LocalDate weekStart = term.startOfWeek(week);
+            String label = week >= 1 ? String.valueOf(week) : weekStart.format(SHORT_DATE_FORMAT);
+            Button weekButton = new Button(week == todayWeek ? label + "\nNOW" : label);
             weekButton.getStyleClass().add("week-button");
             weekButton.setMinWidth(0);
             weekButton.setMaxWidth(Double.MAX_VALUE);
+            weekButton.setTooltip(new Tooltip(weekRange(weekStart)));
             weekButton.setOnAction(event -> {
                 clearCalendarDeadlineFocus();
                 selectedModuleId[0] = null;
@@ -1691,36 +1710,27 @@ public final class UcdGpaCalculatorApp extends Application {
                 refreshSelection.run();
             });
             weekButtons.add(weekButton);
-            timeline.add(weekButton, week, 0);
+            timeline.add(weekButton, week - firstWeek + 1, 0);
         }
 
-        Label examsHeader = new Label("EXAMS");
-        examsHeader.getStyleClass().add("term-axis-label");
-        timeline.add(examsHeader, 13, 0);
-
-        timeline.add(calendarProgressHeader(), 14, 0);
+        timeline.add(calendarProgressHeader(), progressColumn, 0);
 
         Label shareHeader = new Label("share of grade");
         shareHeader.getStyleClass().add("calendar-share-label");
         timeline.add(shareHeader, 0, 1);
 
         List<Double> weeklyShares = new ArrayList<>();
-        for (int week = 1; week <= 12; week++) {
-            weeklyShares.add(calendarWeekTermShare(termStart, week));
+        for (int week = firstWeek; week <= lastWeek; week++) {
+            weeklyShares.add(term.deadlinesIn(week).stream().mapToDouble(this::deadlineTermShare).sum());
         }
-        double examShare = calendarExamTermShare();
-        double shareScale = Math.max(
-                1.0,
-                Math.max(examShare, weeklyShares.stream().mapToDouble(Double::doubleValue).max().orElse(0.0))
-        );
-        for (int week = 1; week <= 12; week++) {
-            timeline.add(calendarTotalCell(weeklyShares.get(week - 1), false, shareScale), week, 1);
+        double shareScale = Math.max(1.0, weeklyShares.stream().mapToDouble(Double::doubleValue).max().orElse(0.0));
+        for (int column = 1; column <= weekCount; column++) {
+            timeline.add(calendarTotalCell(weeklyShares.get(column - 1), shareScale), column, 1);
         }
-        timeline.add(calendarTotalCell(examShare, true, shareScale), 13, 1);
 
         double overallSecured = averageSecuredGrade();
         double overallCompleted = overallCourseCompletion().orElse(0.0);
-        timeline.add(calendarProgressBar(overallSecured, overallCompleted), 14, 1);
+        timeline.add(calendarProgressBar(overallSecured, overallCompleted), progressColumn, 1);
 
         for (int row = 0; row < modules.size(); row++) {
             AcademicModule module = modules.get(row);
@@ -1745,45 +1755,65 @@ public final class UcdGpaCalculatorApp extends Application {
             });
             timeline.add(moduleLabel, 0, row + 2);
 
-            for (int week = 1; week <= 12; week++) {
-                StackPane cell = calendarWeekCell(termStart, module, week, selectedWeek, selectedModuleId, refreshSelection);
+            for (int week = firstWeek; week <= lastWeek; week++) {
+                StackPane cell = calendarWeekCell(term.deadlinesIn(week), module, week, selectedWeek, selectedModuleId, refreshSelection);
                 cell.setMinWidth(0);
-                timeline.add(cell, week, row + 2);
+                timeline.add(cell, week - firstWeek + 1, row + 2);
             }
 
-            StackPane examCell = calendarExamCell(module, selectedModuleId, refreshSelection);
-            examCell.setMinWidth(0);
-            timeline.add(examCell, 13, row + 2);
-
             ModuleProgress progress = AcademicCalculations.progressFor(module, state.assessmentsFor(module.id()));
-            timeline.add(calendarProgressBar(progress.securedGrade(), progress.completedWeight(), module), 14, row + 2);
+            timeline.add(calendarProgressBar(progress.securedGrade(), progress.completedWeight(), module), progressColumn, row + 2);
         }
 
-        Label termTitle = new Label("Autumn 2026");
+        Label termTitle = new Label("Autumn " + termStart.getYear());
         termTitle.getStyleClass().add("calendar-hero-title");
-        Label termMeta = new Label("Week " + currentTermWeek(termStart) + " of 12");
+        Label termMeta = new Label(todayWeek >= 1 && todayWeek <= lastWeek
+                ? "Week " + todayWeek + " of " + lastWeek
+                : lastWeek + " weeks");
         termMeta.getStyleClass().add("calendar-hero-meta");
         Label credits = new Label(PERCENT_FORMAT.format(totalCredits()) + " credits - " + state.modules().size() + " modules");
         credits.getStyleClass().add("calendar-credits");
 
         VBox titleStack = new VBox(3, termTitle, termMeta);
-        HBox top = new HBox(12, titleStack, spacer(), credits);
+        Button timetable = smallButton("My Timetable");
+        timetable.setMinWidth(Region.USE_PREF_SIZE);
+        timetable.setOnAction(event -> openUrl("https://calendar.google.com/"));
+        VBox calendarActions = new VBox(8, credits, timetable);
+        calendarActions.setAlignment(Pos.TOP_RIGHT);
+        HBox top = new HBox(12, titleStack, spacer(), calendarActions);
         top.setAlignment(Pos.TOP_LEFT);
 
-        Label headline = new Label(calendarHeadline(termStart));
+        Label headline = new Label(calendarHeadline(term.deadlinesIn(todayWeek + 1)));
         headline.getStyleClass().add("calendar-headline");
         headline.setWrapText(true);
 
         VBox detailPanel = new VBox(14, new HBox(selectedTitle, spacer()), selectedWeekItems);
         detailPanel.getStyleClass().add("calendar-detail-panel");
 
-        for (int column = 0; column < 15; column++) {
-            double width = column == 0 ? 205.0 : column == 14 ? 82.0 : column == 13 ? 64.0 : 58.0;
-            timeline.getColumnConstraints().add(new ColumnConstraints(width, width, width));
+        timeline.getColumnConstraints().add(new ColumnConstraints(205, 205, 205));
+        for (int column = 1; column <= weekCount; column++) {
+            ColumnConstraints weekWidth = new ColumnConstraints(58, 58, Double.MAX_VALUE);
+            weekWidth.setHgrow(Priority.ALWAYS);
+            timeline.getColumnConstraints().add(weekWidth);
         }
-        ResponsiveCalendarPane fittedTimeline = new ResponsiveCalendarPane(timeline, 1159.0);
+        timeline.getColumnConstraints().add(new ColumnConstraints(82, 82, 82));
+        ScrollPane timelineScroll = new ScrollPane(timeline);
+        timelineScroll.getStyleClass().add("timeline-scroll");
+        timelineScroll.setMinWidth(0);
+        // Include room for the horizontal scrollbar so it cannot clip the last row.
+        timelineScroll.setMinViewportHeight(1);
+        timelineScroll.setFitToWidth(true);
+        timelineScroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.AS_NEEDED);
+        timelineScroll.setVbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
+        timelineScroll.addEventFilter(ScrollEvent.SCROLL, event -> {
+            double overflow = timeline.getWidth() - timelineScroll.getViewportBounds().getWidth();
+            if (event.isShiftDown() && event.getDeltaX() == 0 && overflow > 0) {
+                timelineScroll.setHvalue(clamp(timelineScroll.getHvalue() - event.getDeltaY() / overflow, 0, 1));
+                event.consume();
+            }
+        });
 
-        VBox calendar = new VBox(22, top, headline, fittedTimeline, detailPanel);
+        VBox calendar = new VBox(22, top, headline, timelineScroll, detailPanel);
         calendar.getStyleClass().add("calendar-board");
         refreshSelection.run();
 
@@ -1794,22 +1824,29 @@ public final class UcdGpaCalculatorApp extends Application {
                 buildUpcomingDeadlinesPanel(20)
         );
         if (focusedDeadline != null) {
-            Platform.runLater(() -> smoothScrollTo(calendarPage, detailPanel));
+            Platform.runLater(() -> {
+                smoothScrollTo(calendarPage, detailPanel);
+                int focusedIndex = focusedWeek - firstWeek;
+                if (hasFocusedDate && focusedIndex >= 0 && focusedIndex < weekButtons.size()) {
+                    double viewportWidth = timelineScroll.getViewportBounds().getWidth();
+                    double overflow = timeline.getWidth() - viewportWidth;
+                    if (overflow > 0) {
+                        double weekRightEdge = weekButtons.get(focusedIndex).getBoundsInParent().getMaxX();
+                        timelineScroll.setHvalue(clamp((weekRightEdge - viewportWidth) / overflow, 0, 1));
+                    }
+                }
+            });
         }
         return calendarPage;
     }
 
-    private int termWeek(LocalDate termStart, LocalDate date) {
-        return date == null ? 0 : (int) ChronoUnit.WEEKS.between(termStart, date) + 1;
-    }
-
-    private int currentTermWeek(LocalDate termStart) {
-        return (int) Math.max(1, Math.min(12, ChronoUnit.WEEKS.between(termStart, LocalDate.now()) + 1));
-    }
-
     private LocalDate termStart() {
-        return LocalDate.of(LocalDate.now().getYear(), 9, 1)
-                .with(TemporalAdjusters.nextOrSame(DayOfWeek.MONDAY));
+        LocalDate today = LocalDate.now();
+        LocalDate september = LocalDate.of(today.getYear(), 9, 1);
+        if (today.isBefore(september)) {
+            september = september.minusYears(1);
+        }
+        return september.with(TemporalAdjusters.nextOrSame(DayOfWeek.MONDAY));
     }
 
     private double totalCredits() {
@@ -1890,32 +1927,29 @@ public final class UcdGpaCalculatorApp extends Application {
         return segment;
     }
 
-    private String weekRange(LocalDate termStart, int week) {
-        LocalDate start = termStart.plusWeeks(week - 1L);
+    private String weekRange(LocalDate start) {
         LocalDate end = start.plusDays(6);
-        return start.format(DateTimeFormatter.ofPattern("d MMM")) + "-" + end.format(DateTimeFormatter.ofPattern("d MMM"));
+        return start.format(SHORT_DATE_FORMAT) + "-" + end.format(SHORT_DATE_FORMAT);
     }
 
-    private String calendarHeadline(LocalDate termStart) {
-        int nextWeek = Math.min(12, currentTermWeek(termStart) + 1);
-        List<DeadlineItem> items = deadlinesForWeek(termStart, nextWeek);
-        double termShare = items.stream().mapToDouble(this::deadlineTermShare).sum();
+    private String calendarHeadline(List<DeadlineItem> items) {
         if (items.isEmpty()) {
-            return "Nothing due next week. Use the clear lane to get ahead.";
+            return "Nothing due next week.";
         }
+        double termShare = items.stream().mapToDouble(this::deadlineTermShare).sum();
         long modulesDue = items.stream().map(DeadlineItem::moduleId).distinct().count();
-        return "Next week: " + calendarSemesterValue(termShare) + " of your term across " + modulesDue + " module" + (modulesDue == 1 ? "." : "s.");
+        return calendarSemesterValue(termShare) + " of your term due next week across " + modulesDue + " module" + (modulesDue == 1 ? "." : "s.");
     }
 
     private StackPane calendarWeekCell(
-            LocalDate termStart,
+            List<DeadlineItem> weekItems,
             AcademicModule module,
             int week,
             IntegerProperty selectedWeek,
             String[] selectedModuleId,
             Runnable refreshSelection
     ) {
-        List<DeadlineItem> items = deadlinesForWeek(termStart, week).stream()
+        List<DeadlineItem> items = weekItems.stream()
                 .filter(item -> module.id().equals(item.moduleId()))
                 .toList();
         StackPane cell = new StackPane();
@@ -1929,7 +1963,7 @@ public final class UcdGpaCalculatorApp extends Application {
             dot.getStyleClass().add("calendar-dot");
             cell.getChildren().add(dot);
         } else {
-            double weight = items.stream().mapToDouble(this::deadlineWeight).sum();
+            double weight = items.stream().mapToDouble(DeadlineItem::weight).sum();
             boolean tasksOnly = items.stream().allMatch(item -> "Task".equals(item.type()));
             boolean allCompleted = items.stream().allMatch(DeadlineItem::completed);
             Label pill = new Label(tasksOnly ? "Task" : calendarModuleValue(weight, module));
@@ -1951,26 +1985,12 @@ public final class UcdGpaCalculatorApp extends Application {
         return cell;
     }
 
-    private double calendarWeekTermShare(LocalDate termStart, int week) {
-        return deadlinesForWeek(termStart, week).stream().mapToDouble(this::deadlineTermShare).sum();
-    }
-
-    private double calendarExamTermShare() {
-        double credits = totalCredits();
-        return credits <= 0.0 ? 0.0 : state.assessments().stream()
-                .filter(AssessmentEntry::finalExam)
-                .mapToDouble(assessment -> assessment.weight()
-                        * state.moduleById(assessment.moduleId()).map(AcademicModule::credits).orElse(0.0)
-                        / credits)
-                .sum();
-    }
-
-    private StackPane calendarTotalCell(double weight, boolean exam, double scale) {
+    private StackPane calendarTotalCell(double weight, double scale) {
         Label value = new Label(weight > 0.0 ? calendarSemesterValue(weight) : "");
         value.getStyleClass().add("calendar-total-value");
         Region bar = new Region();
-        bar.getStyleClass().add(exam ? "calendar-total-bar-exam" : "calendar-total-bar");
-        bar.setPrefHeight(weight > 0.0 ? Math.max(1.0, weight / Math.max(1.0, scale) * 24.0) : 1.0);
+        bar.getStyleClass().add("calendar-total-bar");
+        bar.setPrefHeight(Math.max(1.0, weight / scale * 24.0));
         bar.setMaxHeight(Region.USE_PREF_SIZE);
         StackPane cell = new StackPane(bar, value);
         cell.setAlignment(bar, Pos.BOTTOM_CENTER);
@@ -1979,31 +1999,7 @@ public final class UcdGpaCalculatorApp extends Application {
         return cell;
     }
 
-    private StackPane calendarExamCell(AcademicModule module, String[] selectedModuleId, Runnable refreshSelection) {
-        List<AssessmentEntry> finalAssessments = state.assessmentsFor(module.id()).stream()
-                .filter(AssessmentEntry::finalExam)
-                .toList();
-        double finalWeight = finalAssessments.stream().mapToDouble(AssessmentEntry::weight).sum();
-        boolean completed = !finalAssessments.isEmpty() && finalAssessments.stream().allMatch(AssessmentEntry::completed);
-        Label pill = new Label(finalWeight > 0.0 ? calendarModuleValue(finalWeight, module) : "-");
-        pill.getStyleClass().add(finalWeight > 0.0 ? "exam-pill" : "calendar-dot");
-        if (completed) {
-            pill.getStyleClass().add("deadline-pill-completed");
-        }
-        StackPane cell = new StackPane(pill);
-        cell.getStyleClass().add("term-cell");
-        if (finalWeight > 0.0) {
-            addHoverMotion(pill, 1.08);
-        }
-        cell.setOnMouseClicked(event -> {
-            clearCalendarDeadlineFocus();
-            selectedModuleId[0] = module.id();
-            refreshSelection.run();
-        });
-        return cell;
-    }
-
-    private List<Node> calendarItemsForModule(LocalDate termStart, String moduleId) {
+    private List<Node> calendarItemsForModule(String moduleId) {
         List<AssessmentEntry> assessments = state.assessmentsFor(moduleId);
         if (assessments.isEmpty()) {
             Label empty = new Label("No assessments in this module.");
@@ -2011,19 +2007,12 @@ public final class UcdGpaCalculatorApp extends Application {
             return List.of(empty);
         }
         return assessments.stream()
-                .sorted(Comparator
-                        .comparing((AssessmentEntry assessment) -> assessment.dueDate() == null ? LocalDate.MAX : assessment.dueDate())
-                        .thenComparing(AssessmentEntry::name))
-                .map(assessment -> (Node) calendarModuleAssessmentRow(termStart, assessment))
+                .map(assessment -> (Node) calendarModuleAssessmentRow(assessment))
                 .toList();
     }
 
-    private HBox calendarModuleAssessmentRow(LocalDate termStart, AssessmentEntry assessment) {
-        int week = assessment.dueDate() == null ? 0 : (int) ChronoUnit.WEEKS.between(termStart, assessment.dueDate()) + 1;
-        String dateText = week >= 1 && week <= 12
-                ? "Week " + week + " - " + weekRange(termStart, week)
-                : formatDate(assessment.dueDate());
-        Label date = new Label(dateText);
+    private HBox calendarModuleAssessmentRow(AssessmentEntry assessment) {
+        Label date = new Label(formatCalendarDate(assessment.dueDate()));
         date.getStyleClass().add("calendar-detail-date");
         Label title = new Label(assessment.name());
         title.getStyleClass().add("calendar-detail-assessment");
@@ -2058,8 +2047,7 @@ public final class UcdGpaCalculatorApp extends Application {
         return row;
     }
 
-    private List<Node> calendarItemsForWeek(LocalDate termStart, int week) {
-        List<DeadlineItem> items = deadlinesForWeek(termStart, week);
+    private List<Node> calendarItemsForWeek(List<DeadlineItem> items) {
         if (items.isEmpty()) {
             Label empty = new Label("Nothing due in this week.");
             empty.getStyleClass().add("calendar-empty");
@@ -2073,6 +2061,7 @@ public final class UcdGpaCalculatorApp extends Application {
         module.getStyleClass().add("calendar-detail-module");
         Label title = new Label(item.title());
         title.getStyleClass().add("calendar-detail-assessment");
+        title.setWrapText(true);
         Label type = new Label(item.type());
         type.getStyleClass().add("calendar-detail-type");
         if ("Task".equals(item.type())) {
@@ -2082,14 +2071,16 @@ public final class UcdGpaCalculatorApp extends Application {
         }
         Label weight = new Label("Task".equals(item.type())
                 ? "Task"
-                : calendarModuleValue(deadlineWeight(item), item.moduleId()));
+                : calendarModuleValue(item.weight(), item.moduleId()));
         weight.getStyleClass().add("calendar-detail-weight");
         if (item.completed()) {
             weight.getStyleClass().add("calendar-detail-weight-completed");
         }
         Label date = new Label(formatCalendarDate(item.dueDate()));
         date.getStyleClass().add("calendar-detail-date");
-        HBox row = new HBox(18, new VBox(3, module, date), new VBox(4, title, type), spacer(), weight);
+        VBox description = new VBox(4, title, type);
+        HBox.setHgrow(description, Priority.ALWAYS);
+        HBox row = new HBox(18, new VBox(3, module, date), description, weight);
         row.setAlignment(Pos.CENTER_LEFT);
         row.getStyleClass().add("calendar-detail-row");
         if (isCalendarFocusDeadline(item)) {
@@ -2103,67 +2094,13 @@ public final class UcdGpaCalculatorApp extends Application {
         return row;
     }
 
-    private List<DeadlineItem> deadlinesForWeek(LocalDate termStart, int week) {
-        LocalDate start = termStart.plusWeeks(week - 1L);
-        LocalDate end = start.plusDays(6);
-        return allOpenDeadlines().stream()
-                .filter(item -> item.dueDate() != null && !item.dueDate().isBefore(start) && !item.dueDate().isAfter(end))
-                .filter(item -> !isFinalAssessment(item))
-                .sorted(Comparator
-                        .comparingDouble(this::deadlineWeight)
-                        .reversed()
-                        .thenComparing(DeadlineItem::dueDate)
-                        .thenComparing(DeadlineItem::title))
-                .toList();
-    }
-
-    private boolean isFinalAssessment(DeadlineItem item) {
-        return state.assessments().stream()
-                .anyMatch(assessment -> assessment.finalExam()
-                        && assessment.moduleId().equals(item.moduleId())
-                        && assessment.name().equals(item.title()));
-    }
-
-    private List<DeadlineItem> allOpenDeadlines() {
-        List<DeadlineItem> deadlines = new ArrayList<>();
-        state.assessments().stream()
-                .forEach(assessment -> deadlines.add(new DeadlineItem(
-                        assessment.dueDate(),
-                        assessment.name(),
-                        "Assessment",
-                        assessment.moduleId(),
-                        assessment.url(),
-                        "",
-                        assessment.completed()
-                )));
-        state.tasks().stream()
-                .forEach(task -> deadlines.add(new DeadlineItem(
-                        task.dueDate(),
-                        task.title(),
-                        "Task",
-                        task.moduleId(),
-                        task.url(),
-                        task.priority(),
-                        task.completed()
-                )));
-        return deadlines;
-    }
-
-    private double deadlineWeight(DeadlineItem item) {
-        return state.assessments().stream()
-                .filter(assessment -> assessment.moduleId().equals(item.moduleId()) && assessment.name().equals(item.title()))
-                .findFirst()
-                .map(AssessmentEntry::weight)
-                .orElse(0.0);
-    }
-
     private double deadlineTermShare(DeadlineItem item) {
         double credits = totalCredits();
         if (credits <= 0.0) {
             return 0.0;
         }
         double moduleCredits = state.moduleById(item.moduleId()).map(AcademicModule::credits).orElse(0.0);
-        return deadlineWeight(item) * moduleCredits / credits;
+        return item.weight() * moduleCredits / credits;
     }
 
     private List<Node> calendarItemsFor(LocalDate date) {
@@ -2223,6 +2160,7 @@ public final class UcdGpaCalculatorApp extends Application {
 
     private boolean isCalendarFocusDeadline(DeadlineItem item) {
         return calendarFocusDeadline != null
+                && calendarFocusDeadline.type().equals(item.type())
                 && calendarFocusDeadline.moduleId().equals(item.moduleId())
                 && calendarFocusDeadline.title().equals(item.title())
                 && java.util.Objects.equals(calendarFocusDeadline.dueDate(), item.dueDate());
@@ -2686,6 +2624,18 @@ public final class UcdGpaCalculatorApp extends Application {
         return form;
     }
 
+    private ComboBox<Integer> termWeekSelector(Integer savedWeek) {
+        TermCalendar term = new TermCalendar(termStart(), state);
+        int lastWeek = savedWeek == null ? term.lastWeek() : Math.max(savedWeek, term.lastWeek());
+        ComboBox<Integer> selector = new ComboBox<>();
+        for (int week = 1; week <= lastWeek; week++) {
+            selector.getItems().add(week);
+        }
+        int currentWeek = Math.clamp(term.weekOf(LocalDate.now()), 1, lastWeek);
+        selector.setValue(savedWeek == null ? currentWeek : savedWeek);
+        return selector;
+    }
+
     private ComboBox<DayOfWeek> termDaySelector(DayOfWeek selectedDay) {
         ComboBox<DayOfWeek> selector = new ComboBox<>();
         selector.getItems().addAll(DayOfWeek.values());
@@ -2711,10 +2661,9 @@ public final class UcdGpaCalculatorApp extends Application {
         return selector;
     }
 
-    private LocalDate dateForTermWeek(Integer week, DayOfWeek day) {
-        int safeWeek = week == null ? currentTermWeek(termStart()) : Math.max(1, Math.min(12, week));
+    private LocalDate dateForTermWeek(int week, DayOfWeek day) {
         DayOfWeek safeDay = day == null ? DayOfWeek.MONDAY : day;
-        return termStart().plusWeeks(safeWeek - 1L).plusDays(safeDay.getValue() - 1L);
+        return termStart().plusWeeks(week - 1L).plusDays(safeDay.getValue() - 1L);
     }
 
     private void addFormRow(GridPane form, int row, String labelText, Node field) {

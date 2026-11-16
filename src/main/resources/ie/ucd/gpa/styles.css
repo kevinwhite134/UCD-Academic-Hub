@@ -384,6 +384,16 @@
     -fx-padding: 6;
 }
 
+.next-deadline {
+    -fx-font-size: 13px;
+    -fx-font-weight: 700;
+    -fx-padding: 8 10;
+}
+
+.dark-theme .next-deadline {
+    -fx-text-fill: #f5f7fa;
+}
+
 .target-message {
     -fx-text-fill: #354853;
     -fx-font-weight: 700;
@@ -693,8 +703,7 @@
     -fx-font-size: 10px;
 }
 
-.deadline-pill,
-.exam-pill {
+.deadline-pill {
     -fx-background-color: #202633;
     -fx-background-radius: 12;
     -fx-padding: 6 7;
@@ -705,8 +714,7 @@
     -fx-alignment: center;
 }
 
-.deadline-pill:hover,
-.exam-pill:hover {
+.deadline-pill:hover {
     -fx-background-color: #2a3344;
 }
 
@@ -726,19 +734,6 @@
 
 .deadline-pill-task:hover {
     -fx-background-color: rgba(191, 92, 255, 0.24);
-}
-
-.exam-pill {
-    -fx-background-color: #1f2530;
-}
-
-.exam-pill.deadline-pill-completed {
-    -fx-background-color: rgba(57, 255, 20, 0.14);
-    -fx-text-fill: #39ff14;
-}
-
-.exam-pill.deadline-pill-completed:hover {
-    -fx-background-color: rgba(57, 255, 20, 0.22);
 }
 
 .calendar-detail-panel {
@@ -955,6 +950,11 @@
 .dark-theme .target-result {
     -fx-background-color: #20252d;
     -fx-border-color: #303640;
+}
+
+.dark-theme .module-average-summary {
+    -fx-background-color: #141414;
+    -fx-border-radius: 10;
 }
 
 .dark-theme .overview-module-name,
@@ -1363,7 +1363,6 @@
 }
 
 .dark-theme .deadline-pill,
-.dark-theme .exam-pill,
 .dark-theme .calendar-detail-type {
     -fx-background-color: rgba(0, 229, 255, 0.10);
     -fx-text-fill: #00e5ff;
@@ -1483,17 +1482,12 @@
     -fx-font-weight: 800;
 }
 
-.calendar-total-bar,
-.calendar-total-bar-exam {
+.calendar-total-bar {
     -fx-background-color: rgba(0, 229, 255, 0.68);
     -fx-background-radius: 2 2 0 0;
     -fx-min-width: 26px;
     -fx-pref-width: 32px;
     -fx-max-width: 38px;
-}
-
-.calendar-total-bar-exam {
-    -fx-background-color: rgba(152, 152, 157, 0.82);
 }
 
 .dark-theme .results-grid .gpa-result-cell,

@@ -9,6 +9,7 @@ record DeadlineItem(
         String moduleId,
         String url,
         String priority,
-        boolean completed
+        boolean completed,
+        double weight
 ) {
 }

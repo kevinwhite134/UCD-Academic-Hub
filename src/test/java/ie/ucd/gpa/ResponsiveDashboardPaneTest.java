@@ -8,6 +8,26 @@ import org.junit.jupiter.api.Test;
 
 final class ResponsiveDashboardPaneTest {
     @Test
+    void fittedSummaryKeepsAllFourCardsOnOneFullWidthRow() {
+        Region[] cards = new Region[4];
+        for (int index = 0; index < cards.length; index++) {
+            cards[index] = new Region();
+            cards[index].setPrefHeight(180);
+        }
+        ResponsiveDashboardPane row = new ResponsiveDashboardPane(220, 4, 14, cards);
+        ResponsiveCalendarPane fitted = new ResponsiveCalendarPane(row, 922);
+        for (double width : new double[]{600, 900, 1400}) {
+            fitted.resize(width, fitted.prefHeight(width));
+            fitted.layout();
+            for (Region card : cards) {
+                assertEquals(cards[0].getLayoutY(), card.getLayoutY());
+            }
+            assertEquals(width, row.getBoundsInParent().getWidth(), 0.001);
+            assertEquals(922, cards[3].getBoundsInParent().getMaxX(), 0.001);
+        }
+    }
+
+    @Test
     void fittedModuleGridKeepsThreeColumnsAtEveryWidth() {
         Region first = new Region();
         Region second = new Region();

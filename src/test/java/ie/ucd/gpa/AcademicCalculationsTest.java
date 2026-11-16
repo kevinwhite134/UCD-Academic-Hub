@@ -4,12 +4,31 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.OptionalDouble;
 
 import org.junit.jupiter.api.Test;
 
 final class AcademicCalculationsTest {
+    @Test
+    void averagesRecordedScoresWithoutWeightingThem() {
+        AcademicModule first = module("Algorithms", 40.0, 5.0);
+        AcademicModule second = module("Databases", 40.0, 10.0);
+        AssessmentEntry ungraded = assessment(first, "Submitted", 10.0, null, true);
+        List<AssessmentEntry> firstScores = List.of(
+                assessment(first, "Test", 90.0, 80.0, true),
+                assessment(first, "Quiz", 5.0, 0.0, true),
+                ungraded
+        );
+        List<AssessmentEntry> allScores = new ArrayList<>(firstScores);
+        allScores.add(assessment(second, "Project", 50.0, 100.0, false));
+
+        assertEquals(40.0, AcademicCalculations.averageAssessmentGrade(firstScores).orElseThrow(), 0.001);
+        assertEquals(60.0, AcademicCalculations.averageAssessmentGrade(allScores).orElseThrow(), 0.001);
+        assertTrue(AcademicCalculations.averageAssessmentGrade(List.of(ungraded)).isEmpty());
+    }
+
     @Test
     void excludesAwaitingGradesButCountsRecordedZero() {
         AcademicModule module = module("Algorithms", 40.0, 5.0);

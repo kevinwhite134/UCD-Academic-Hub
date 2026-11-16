@@ -3,6 +3,7 @@ package ie.ucd.gpa;
 import java.time.LocalDate;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Objects;
 import java.util.OptionalDouble;
 
 final class AcademicCalculations {
@@ -39,6 +40,14 @@ final class AcademicCalculations {
                 .filter(assessment -> assessment.completed() && assessment.grade() != null)
                 .mapToDouble(AssessmentEntry::weight)
                 .sum();
+    }
+
+    static OptionalDouble averageAssessmentGrade(List<AssessmentEntry> assessments) {
+        return assessments.stream()
+                .map(AssessmentEntry::grade)
+                .filter(Objects::nonNull)
+                .mapToDouble(Double::doubleValue)
+                .average();
     }
 
     static double requiredAverage(double securedGrade, double remainingWeight, double targetGrade) {
@@ -94,7 +103,7 @@ final class AcademicCalculations {
                 .sum();
     }
 
-    private static List<DeadlineItem> allDeadlines(AcademicHubState state, boolean includeCompletedItems) {
+    static List<DeadlineItem> allDeadlines(AcademicHubState state, boolean includeCompletedItems) {
         List<DeadlineItem> assessmentDeadlines = state.assessments().stream()
                 .filter(assessment -> includeCompletedItems || !assessment.completed())
                 .map(assessment -> new DeadlineItem(
@@ -104,7 +113,8 @@ final class AcademicCalculations {
                         assessment.moduleId(),
                         assessment.url(),
                         "",
-                        assessment.completed()
+                        assessment.completed(),
+                        assessment.weight()
                 ))
                 .toList();
         List<DeadlineItem> taskDeadlines = state.tasks().stream()
@@ -116,7 +126,8 @@ final class AcademicCalculations {
                         task.moduleId(),
                         task.url(),
                         task.priority(),
-                        task.completed()
+                        task.completed(),
+                        0.0
                 ))
                 .toList();
         return java.util.stream.Stream.concat(assessmentDeadlines.stream(), taskDeadlines.stream()).toList();
