@@ -3,22 +3,26 @@ import {
   honoursClassification, roundGpa, scaleById,
 } from './grades.js';
 import { html } from './html.js';
-import { field, gpaText, options, pageHeader, parseNumber, point, view } from './ui.js';
+import { ICONS, field, gpaText, icon, options, pageHeader, parseNumber, point, view } from './ui.js';
 
 const FIXED = ['NM', 'ABS'];
 
-export function startCalculator(count) {
-  view.gpa.subjects = Array.from({ length: count }, () => ({ scaleId: DEFAULT_SCALE_ID, percentage: '', base: 'A', suffix: '' }));
+const START_WITH = 3;
+export function addSubject() {
+  view.gpa.subjects ??= [];
+  const scaleId = view.gpa.subjects.at(-1)?.scaleId ?? DEFAULT_SCALE_ID; // Most people use one scale throughout.
+  view.gpa.subjects.push({ scaleId, percentage: '', base: '', suffix: '' });
 }
 
 function calculate(subject) {
   if (view.gpa.mode === 'letter') {
+    if (!subject.base) return { input: 'No grade yet', grade: '-', points: null };
     const grade = subject.base + (FIXED.includes(subject.base) ? '' : subject.suffix);
     return { input: grade, grade, points: gradePoint(grade) };
   }
   const percentage = parseNumber(subject.percentage);
-  if (percentage === null) return { input: 'No percentage', grade: '-', points: 0 };
-  if (!(percentage >= 0 && percentage <= 100)) return { input: subject.percentage, grade: 'Invalid', points: 0 };
+  if (percentage === null) return { input: 'No percentage yet', grade: '-', points: null };
+  if (!(percentage >= 0 && percentage <= 100)) return { input: subject.percentage, grade: 'Use 0 to 100', points: null };
   const scale = scaleById(subject.scaleId);
   const grade = gradeFor(scale, percentage);
   return { input: `${percentage}% using ${scale.name}`, grade, points: gradePoint(grade) };
@@ -26,23 +30,32 @@ function calculate(subject) {
 
 export function gpaResults() {
   const results = view.gpa.subjects.map(calculate);
-  const gpa = roundGpa(results.reduce((total, result) => total + result.points, 0) / results.length);
+  const counted = results.filter((result) => result.points !== null);
+  const gpa = counted.length ? roundGpa(counted.reduce((total, result) => total + result.points, 0) / counted.length) : null;
   return html`
     <h2>Calculated Results</h2>
-    <p class="gpa-total"><strong>GPA ${gpaText(gpa)}</strong><span>${honoursClassification(gpa)}</span></p>
+    <p class="gpa-total">${gpa === null
+      ? html`<strong>GPA -</strong><span>Enter a mark to start</span>` : html`<strong>GPA ${gpaText(gpa)}</strong><span>${honoursClassification(gpa)}</span>`}</p>`;
+}
+
+/** Kept below the subjects, so the boxes stay still while marks are typed. */
+export function gpaBreakdown() {
+  return html`
+    <h2>Breakdown</h2>
     <div class="table-scroll"><table>
       <thead><tr><th>Subject</th><th>Input</th><th>Grade</th><th>GPA point</th></tr></thead>
-      <tbody>${results.map((result, i) => html`
-        <tr><td>Subject ${i + 1}</td><td>${result.input}</td><td>${result.grade}</td><td>${point(result.points)}</td></tr>`)}</tbody>
+      <tbody>${view.gpa.subjects.map(calculate).map((result, i) => html`
+        <tr><td>Subject ${i + 1}</td><td>${result.input}</td><td>${result.grade}</td><td>${result.points === null ? '-' : point(result.points)}</td></tr>`)}</tbody>
     </table></div>`;
 }
 
 const toggle = (action, index, value, label, selected, disabled = false) => html`
   <button data-action="${action}" data-index="${index}" data-value="${value}" aria-pressed="${selected}" ${disabled ? 'disabled' : ''}>${label}</button>`;
 
-const subjectCard = (subject, i) => html`
+const subjectCard = (subject, i, all) => html`
   <div class="panel subject">
-    <h3>Subject ${i + 1}</h3>
+    <div class="subject-title"><h3>Subject ${i + 1}</h3>
+      <button class="icon-button" data-action="gpa-remove" data-index="${i}" aria-label="Remove subject ${i + 1}" ${all.length === 1 ? 'disabled' : ''}>${icon(ICONS.close)}</button></div>
     ${view.gpa.mode === 'percentage' ? html`
       <div class="segmented" role="group" aria-label="Grade scale">
         ${SCALES.map((scale) => toggle('gpa-scale', i, scale.id, scale.shortName, scale.id === subject.scaleId))}
@@ -50,9 +63,9 @@ const subjectCard = (subject, i) => html`
       ${field('Percentage', html`<input type="text" inputmode="decimal" autocomplete="off" data-input="gpa-percentage" data-index="${i}"
         value="${subject.percentage}" placeholder="0-100">`)}` : html`
       ${field('Letter grade', html`<select data-change="gpa-base" data-index="${i}">
-        ${options(LETTER_BASES.map((base) => [base, base]), subject.base)}</select>`)}
+        ${options([['', 'Choose a grade'], ...LETTER_BASES.map((base) => [base, base])], subject.base)}</select>`)}
       <div class="segmented" role="group" aria-label="Plus or minus">
-        ${LETTER_SUFFIXES.map((suffix) => toggle('gpa-suffix', i, suffix, suffix || 'plain', suffix === subject.suffix, FIXED.includes(subject.base)))}
+        ${LETTER_SUFFIXES.map((suffix) => toggle('gpa-suffix', i, suffix, suffix || 'plain', suffix === subject.suffix, !subject.base || FIXED.includes(subject.base)))}
       </div>`}
   </div>`;
 
@@ -76,23 +89,18 @@ const reference = () => html`
   </section>`;
 
 export function gpaPage() {
-  if (!view.gpa.subjects) {
-    return html`
-      ${pageHeader('GPA Calculator', 'A quick what-if, separate from your saved modules')}
-      <section class="panel"><h2>How many subjects?</h2>
-        <div class="counts">${Array.from({ length: 10 }, (_, i) => html`<button data-action="gpa-start" data-count="${i + 1}">${i + 1}</button>`)}</div>
-      </section>`;
-  }
+  if (!view.gpa.subjects) for (let i = 0; i < START_WITH; i++) addSubject();
   return html`
-    ${pageHeader('GPA Calculator', 'UCD percentage and letter-grade conversion')}
+    ${pageHeader('GPA Calculator', 'A quick what-if, separate from your saved modules', null)}
+    <section class="panel" id="gpa-results" aria-live="polite">${gpaResults()}</section>
     <div class="calculator-bar">
-      <button data-action="gpa-reset">Change Subjects</button>
       <div class="segmented" role="group" aria-label="Input type">
         ${toggle('gpa-mode', '', 'percentage', 'Percentages', view.gpa.mode === 'percentage')}
         ${toggle('gpa-mode', '', 'letter', 'Letter grades', view.gpa.mode === 'letter')}
       </div>
     </div>
-    <section class="subjects">${view.gpa.subjects.map(subjectCard)}</section>
-    <section class="panel" id="gpa-results" aria-live="polite">${gpaResults()}</section>
+    <section class="subjects">${view.gpa.subjects.map(subjectCard)}
+      <button class="add-subject" data-action="gpa-add">${icon(ICONS.add)}Add a subject</button></section>
+    <section class="panel" id="gpa-breakdown">${gpaBreakdown()}</section>
     ${reference()}`;
 }

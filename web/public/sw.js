@@ -19,6 +19,7 @@ const FILES = [
   '/js/manage.js',
   '/js/model.js',
   '/js/properties.js',
+  '/js/sheet.js',
   '/js/sync.js',
   '/js/ui.js',
 ];

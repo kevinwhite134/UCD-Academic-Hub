@@ -84,11 +84,11 @@ function timeline(term, todayWeek, selected) {
 const detailRow = ({ id, heading, date, title, notes, type, kind, value, completed, url }) => html`
   <div class="detail-row ${completed ? 'completed' : ''} ${id === view.calendar.focusId ? 'focused' : ''}">
     <div class="detail-when">${heading && html`<strong>${heading}</strong>`}<span>${formatLongDate(date)}</span></div>
-    <div class="detail-what">
+    <button class="detail-what" data-action="edit" data-id="${id}" aria-label="Edit ${title}">
       <strong>${title}</strong>
       ${notes && html`<span class="detail-notes">${notes}</span>`}
       <span class="tag ${kind}">${type}</span>
-    </div>
+    </button>
     ${openLink(url)}
     <span class="detail-weight">${value}</span>
   </div>`;

@@ -1,17 +1,17 @@
-import { orderedModules, orderedTasks, termCalendar } from './calc.js';
+import { displayName, orderedModules, orderedTasks, termCalendar } from './calc.js';
 import { calendarPage, revealWeek } from './calendar.js';
 import { dashboardPage } from './dashboard.js';
-import { gpaPage, gpaResults, startCalculator } from './gpa.js';
+import { addSubject, gpaBreakdown, gpaPage, gpaResults } from './gpa.js';
 import { html } from './html.js';
-import { COLLECTION, closeForm, deleteWarning, keepDraft, modulesPage, saveForm, tasksPage } from './manage.js';
+import { modulesPage, tasksPage } from './manage.js';
 import { cleanState, isEmpty, move, remove, removeModule, upsert } from './model.js';
 import { readDesktopFile, writeDesktopFile } from './properties.js';
+import { COLLECTION, closeSheet, kindOf, openAdd, openEdit, saveSheet, switchKind } from './sheet.js';
 import * as sync from './sync.js';
-import { parseNumber, prefs, setPref, view, wide } from './ui.js';
+import { icon, parseNumber, plural, prefs, setPref, view } from './ui.js';
 
 const $ = (id) => document.getElementById(id);
 
-const icon = (path) => html`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${path}"/></svg>`;
 const PAGES = {
   calendar: { title: 'Calendar', render: calendarPage, icon: icon('M4 6h16v14H4zM4 10h16M8 3v4M16 3v4') },
   dashboard: { title: 'Dashboard', render: dashboardPage, icon: icon('M4 4h7v9H4zM13 4h7v5h-7zM13 11h7v9h-7zM4 15h7v5H4z') },
@@ -103,23 +103,25 @@ const scrollToElement = (id) => $(id)?.scrollIntoView({ behavior: smooth(), bloc
 let afterNavigation = null;
 window.addEventListener('hashchange', () => {
   if (!shellShown) return;
-  if (currentPage() !== 'modules') { closeForm('module'); closeForm('assessment'); }
-  if (currentPage() !== 'tasks') closeForm('task');
   $('settings').close();
+  closeSheet({ force: true });
   render();
   window.scrollTo(0, 0);
   if (currentPage() === 'calendar') revealWeek();
   afterNavigation?.();
   afterNavigation = null;
 });
-wide.addEventListener('change', () => shellShown && render());
 
 let toastTimer;
-function toast(message) {
-  $('toast').textContent = message;
+let undoChange = null;
+/** A short message, with a way to take the change back when `undo` is given. */
+function toast(message, undo = null) {
+  undoChange = undo;
+  $('toast').innerHTML = html`<span>${message}</span>${undo && html`<button data-action="undo">Undo</button>`}`;
+  ($('sheet').open ? $('sheet') : document.body).append($('toast')); // An open panel would otherwise hide it.
   $('toast').classList.add('visible');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => $('toast').classList.remove('visible'), 4500);
+  toastTimer = setTimeout(() => $('toast').classList.remove('visible'), undo ? 7000 : 4500);
 }
 
 function showStatus() {
@@ -155,6 +157,7 @@ function renderSettings() {
 function renderSignIn({ configured, note = '' }) {
   shellShown = false;
   $('settings').close();
+  closeSheet({ force: true });
   $('app').innerHTML = html`
     <main class="sign-in"><form class="panel" data-form="sign-in" data-create="${configured ? '' : 'yes'}">
       <img src="/icons/logo.png" alt="" width="48" height="70">
@@ -243,6 +246,30 @@ function downloadBackup() {
 
 // ---- Actions -------------------------------------------------------------
 
+/** Makes a change that can be taken back, by keeping the items as they were. */
+function undoable(message, before, change) {
+  const kept = structuredClone(before);
+  sync.edit(change);
+  render();
+  toast(message, () => {
+    sync.edit((state) => kept.forEach(([key, item]) => upsert(state, key, item)));
+    render();
+  });
+}
+
+function deleteItem(id) {
+  const kind = kindOf(id);
+  if (!kind) return;
+  const item = find(COLLECTION[kind], id);
+  const inside = kind !== 'module' ? [] : ['assessments', 'tasks'].flatMap((key) => sync.state[key]
+    .filter((entry) => entry.moduleId === id).map((entry) => [key, entry]));
+  const count = (key) => inside.filter(([collection]) => collection === key).length;
+  if (inside.length && !confirm(`Delete "${displayName(item)}" with its ${plural(count('assessments'), 'assessment')} and ${plural(count('tasks'), 'task')}?`)) return;
+  closeSheet({ force: true });
+  undoable(`${item.name ?? item.title} deleted.`, [[COLLECTION[kind], item], ...inside],
+    (state) => (kind === 'module' ? removeModule(state, id) : remove(state, COLLECTION[kind], id)));
+}
+
 const find = (key, id) => sync.state[key].find((item) => item.id === id);
 
 const ACTIONS = {
@@ -262,31 +289,19 @@ const ACTIONS = {
     if (currentPage() === 'calendar') { render(); reveal(); } else { afterNavigation = reveal; goTo('calendar'); }
   },
   jump: ({ id }) => scrollToElement(`module-${id}`),
-  edit({ kind, id }) {
-    closeForm(kind);
-    view.editing[kind] = id;
-    const page = kind === 'task' ? 'tasks' : 'modules';
-    const show = () => { view.editing[kind] = id; render(); scrollToElement(`form-${kind}`); };
-    if (currentPage() === page) show(); else { afterNavigation = show; goTo(page); }
-  },
-  cancel({ kind }) { closeForm(kind); render(); },
-  delete({ kind, id }) {
-    if (!confirm(deleteWarning(kind, id))) return;
-    if (view.editing[kind] === id) closeForm(kind);
-    sync.edit((state) => (kind === 'module' ? removeModule(state, id) : remove(state, COLLECTION[kind], id)));
-    render();
-  },
+  add: ({ kind, module }) => openAdd(kind === 'assessment' && !sync.state.modules.length ? 'module' : kind, module),
+  'add-kind': ({ value }) => switchKind(value),
+  edit: ({ id }) => openEdit(id),
+  delete: ({ id }) => deleteItem(id),
+  'close-sheet': () => closeSheet(),
+  'quick-date'({ date }) { $('sheet').querySelector('[name=dueDate]').value = date; },
   move({ kind, id, offset }) {
     sync.edit((state) => move(state, COLLECTION[kind], (kind === 'module' ? orderedModules : orderedTasks)(state), id, Number(offset)));
     render();
   },
-  'toggle-task'({ id }) {
-    const task = find('tasks', id);
-    sync.edit((state) => upsert(state, 'tasks', { ...task, completed: !task.completed }));
-    render();
-  },
-  'gpa-start'({ count }) { startCalculator(Number(count)); render(); window.scrollTo(0, 0); },
-  'gpa-reset'() { view.gpa.subjects = null; render(); },
+  undo() { $('toast').classList.remove('visible'); undoChange?.(); undoChange = null; },
+  'gpa-add'() { addSubject(); render(); },
+  'gpa-remove'({ index }) { view.gpa.subjects.splice(Number(index), 1); render(); },
   'gpa-mode'({ value }) { view.gpa.mode = value; render(); },
   'gpa-scale'({ index, value }) { view.gpa.subjects[index].scaleId = value; render(); },
   'gpa-suffix'({ index, value }) { view.gpa.subjects[index].suffix = value; render(); },
@@ -300,6 +315,11 @@ const ACTIONS = {
 };
 
 const CHANGES = {
+  'complete-task'(box) {
+    const task = find('tasks', box.dataset.id);
+    undoable(`${task.title} ${box.checked ? 'done' : 'reopened'}.`, [['tasks', task]],
+      (state) => upsert(state, 'tasks', { ...task, completed: box.checked }));
+  },
   complete(box) {
     const assessment = find('assessments', box.dataset.id);
     sync.edit((state) => upsert(state, 'assessments', { ...assessment, completed: box.checked }));
@@ -322,6 +342,7 @@ const CHANGES = {
 
 document.addEventListener('click', (event) => {
   if (event.target === $('settings')) return $('settings').close(); // The backdrop.
+  if (event.target === $('sheet')) return closeSheet();
   const target = event.target.closest('[data-action]');
   if (target) ACTIONS[target.dataset.action](target.dataset);
 });
@@ -331,30 +352,24 @@ document.addEventListener('change', (event) => {
     if (target.files[0]) importFile(target.files[0]);
     target.value = '';
   } else if (target.dataset.change) CHANGES[target.dataset.change](target);
-  else if (target.name === 'dueMode') { keepDraft(target.form); render(); }
 });
 document.addEventListener('input', ({ target }) => {
   if (target.dataset.input === 'gpa-percentage') {
     view.gpa.subjects[target.dataset.index].percentage = target.value;
     $('gpa-results').innerHTML = gpaResults();
-  } else if (target.form?.dataset.form && target.form.dataset.form !== 'sign-in') keepDraft(target.form);
+    $('gpa-breakdown').innerHTML = gpaBreakdown();
+  }
 });
 document.addEventListener('keydown', ({ key, target }) => {
   if (key === 'Enter' && target.dataset?.change === 'grade') target.blur();
 });
 document.addEventListener('submit', (event) => {
   event.preventDefault();
-  const form = event.target;
-  if (form.dataset.form === 'sign-in') return signIn(form);
-  keepDraft(form);
-  const { error, message } = saveForm(form.dataset.form);
-  if (error) {
-    form.querySelector('.form-error').textContent = error;
-    return;
-  }
-  document.activeElement?.blur();
+  if (event.target.dataset.form === 'sign-in') return signIn(event.target);
+  const saved = saveSheet(event.submitter?.value === 'another');
+  if (!saved) return;
   render();
-  toast(message);
+  toast(saved.message);
 });
 
 // ---- Start ---------------------------------------------------------------

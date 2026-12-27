@@ -1,13 +1,13 @@
 // Small JSON documents with conflict-safe updates. Vercel Blob in production, local files in development.
 import { createHash } from 'node:crypto';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { BlobPreconditionFailedError, get, put } from '@vercel/blob';
 
 export class ConflictError extends Error {}
 
-// Test (preview) deployments keep their own copy, so they can never touch the real data.
-const folder = process.env.VERCEL_ENV === 'preview' ? 'preview/' : '';
+// Test (preview) deployments keep their own copy, one per branch, so they can never touch the real data.
+const folder = process.env.VERCEL_ENV === 'preview' ? `preview/${process.env.VERCEL_GIT_COMMIT_REF}/` : '';
 
 const blobStore = {
   async read(name) {
@@ -48,7 +48,9 @@ function fileStore(directory) {
         const body = await load(name);
         if ((body === null ? null : tag(body)) !== etag) throw new ConflictError();
         await mkdir(directory, { recursive: true });
-        await writeFile(path.join(directory, name), JSON.stringify(value));
+        const file = path.join(directory, name);
+        await writeFile(`${file}.new`, JSON.stringify(value)); // Swapped in whole, so a read never sees half a file.
+        await rename(`${file}.new`, file);
       });
       queue = attempt.catch(() => {});
       return attempt;

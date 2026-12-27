@@ -11,12 +11,8 @@ export function setPref(key, value) {
   localStorage.setItem(PREFS_KEY, JSON.stringify(prefs));
 }
 
-export const wide = window.matchMedia('(min-width: 1000px)');
-
 export const view = {
   calendar: { week: null, moduleId: null, focusId: null },
-  editing: { module: null, assessment: null, task: null },
-  drafts: {}, // Unsaved form contents, so that a refresh never loses what is being typed.
   gpa: { subjects: null, mode: 'percentage' },
 };
 
@@ -84,8 +80,13 @@ const STATUS_CLASS = {
 };
 export const statusPill = (label, status = label) => html`<span class="pill status-${STATUS_CLASS[status]}">${label}</span>`;
 
-export const pageHeader = (title, subtitle) => html`
-  <header class="page-header"><h1>${title}</h1>${subtitle && html`<p>${subtitle}</p>`}</header>`;
+export const icon = (path) => html`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${path}"/></svg>`;
+export const ICONS = { add: 'M12 5v14M5 12h14', close: 'M6 6l12 12M18 6L6 18', up: 'M6 15l6-6 6 6', down: 'M6 9l6 6 6-6' };
+
+/** `add` names what the Add button should offer first; null leaves the button out. */
+export const pageHeader = (title, subtitle, add = 'assessment') => html`
+  <header class="page-header"><div><h1>${title}</h1>${subtitle && html`<p>${subtitle}</p>`}</div>
+    ${add && html`<button class="primary add" data-action="add" data-kind="${add}">${icon(ICONS.add)}Add</button>`}</header>`;
 
 export const emptyHub = () => html`
   <section class="panel empty-state">
@@ -93,7 +94,7 @@ export const emptyHub = () => html`
     <p class="muted">Bring in the data file from the desktop app, or start by adding a module here.</p>
     <div class="actions">
       <button class="primary" data-action="import">Import desktop data</button>
-      <a class="button" href="#modules">Add a module</a>
+      <button data-action="add" data-kind="module">Add a module</button>
     </div>
   </section>`;
 
@@ -123,6 +124,12 @@ export const field = (label, control, className = '') => html`
 
 export const options = (entries, selected) => entries.map(([value, label]) => html`
   <option value="${value}" ${String(value) === String(selected ?? '') ? 'selected' : ''}>${label}</option>`);
+
+export const segmented = (label, action, entries, selected) => html`
+  <div class="segmented" role="group" aria-label="${label}">
+    ${entries.map(([value, text]) => html`<button type="button" data-action="${action}" data-value="${value}" aria-pressed="${value === selected}">${text}</button>`)}
+  </div>`;
+export const plural = (count, word) => `${count} ${word}${count === 1 ? '' : 's'}`;
 
 export const moduleOptions = (selected, general) => options([
   ...(general ? [['', 'General']] : []),

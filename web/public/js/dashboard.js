@@ -31,7 +31,7 @@ function summary(deadlines) {
   return html`
     <section class="metrics">
       ${metric('Current Grade Average', averageText(state.assessments))}
-      <div class="metric panel">
+      <div class="metric panel completion">
         <span class="label">Course Completion</span>
         <div class="metric-ring">
           ${ring({ size: 80, stroke: 6.5, completed, secured, colour: ACCENT, text: percent(secured), caption: 'secured' })}
@@ -59,22 +59,14 @@ const checklistRow = (assessment) => html`
   <div class="check-row ${assessment.completed ? 'completed' : ''}">
     <input type="checkbox" data-change="complete" data-id="${assessment.id}" ${assessment.completed ? 'checked' : ''}
       aria-label="${assessment.name} completed">
-    <div class="check-body">
-      <div class="check-title"><strong>${assessment.name}</strong>${assessment.finalExam && html`<span class="tag final">FINAL</span>`}</div>
-      <div class="check-meta">
-        <span><small>WEIGHT</small>${moduleValue(assessment.weight, assessment.moduleId)}</span>
-        <span><small>DUE</small>${formatDate(assessment.dueDate)}</span>
-      </div>
-      ${assessment.completed && html`
-        <label class="grade-entry"><small>Recorded grade</small>
-          <span>
-            <input type="text" inputmode="decimal" enterkeyhint="done" autocomplete="off" placeholder="0-100" data-change="grade"
-              data-id="${assessment.id}" value="${editable(assessment.grade)}"> %
-            ${assessment.grade === null && html`<span class="pill no-score">No score</span>`}
-          </span>
-        </label>`}
-    </div>
+    <button class="check-body" data-action="edit" data-id="${assessment.id}">
+      <strong>${assessment.name} ${assessment.finalExam && html`<span class="tag final">FINAL</span>`}</strong>
+      <span class="check-meta">${moduleValue(assessment.weight, assessment.moduleId)} | ${formatDate(assessment.dueDate)}</span>
+    </button>
     ${openLink(assessment.url)}
+    ${assessment.completed && html`
+      <label class="grade-entry"><input type="text" inputmode="decimal" enterkeyhint="done" autocomplete="off" placeholder="Grade" data-change="grade"
+        data-id="${assessment.id}" value="${editable(assessment.grade)}" aria-label="Grade for ${assessment.name}, out of 100">%</label>`}
   </div>`;
 
 function moduleCard({ module, assessments, progress }) {
@@ -109,18 +101,20 @@ function moduleCard({ module, assessments, progress }) {
         <span class="${progress.weightsComplete ? 'ok' : 'warning'}">Assessment weights: ${value(progress.totalWeight)}</span>
         <span class="pill credits">${decimal(module.credits)} credits</span>
       </footer>
-      <button class="small" data-action="edit" data-kind="module" data-id="${module.id}">Open Module</button>
+      <div class="card-actions"><button class="small" data-action="edit" data-id="${module.id}">Edit module</button>
+        <button class="small" data-action="add" data-kind="assessment" data-module="${module.id}">Add assessment</button></div>
     </article>`;
 }
 
 const attentionRow = (task) => html`
   <div class="list-row">
+    <input type="checkbox" data-change="complete-task" data-id="${task.id}" aria-label="${task.title} done">
     ${colourRule(moduleColour(task.moduleId))}
-    <div class="row-text">
+    <button class="row-link" data-action="edit" data-id="${task.id}">
       <strong>${task.title}</strong>
       <span class="muted">${moduleName(task.moduleId)} | Due: ${formatDate(task.dueDate)}</span>
       ${task.description && html`<span>${task.description}</span>`}
-    </div>
+    </button>
     ${statusPill(task.priority)}
     ${openLink(task.url, task.buttonText)}
   </div>`;
