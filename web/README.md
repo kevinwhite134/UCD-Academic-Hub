@@ -45,4 +45,6 @@ When adding a file to `public/`, list it in `public/sw.js` too. A test checks th
 
 Deploy to Vercel with **Root Directory** set to `web`, and connect a **private** Blob store to the project. No other settings are needed.
 
+Preview deployments keep their password and data in a separate `preview/` folder of the store, so testing a branch never touches the real data.
+
 **Forgotten password:** delete `auth.json` from the Blob store in the Vercel dashboard, then open the site and choose a new one. Your data is in `hub.json` and is not affected. Devices that were signed in will need to sign in again, within about five minutes.

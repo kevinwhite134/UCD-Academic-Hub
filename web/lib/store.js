@@ -6,9 +6,12 @@ import { BlobPreconditionFailedError, get, put } from '@vercel/blob';
 
 export class ConflictError extends Error {}
 
+// Test (preview) deployments keep their own copy, so they can never touch the real data.
+const folder = process.env.VERCEL_ENV === 'preview' ? 'preview/' : '';
+
 const blobStore = {
   async read(name) {
-    const result = await get(name, { access: 'private', useCache: false });
+    const result = await get(folder + name, { access: 'private', useCache: false });
     if (!result) return null;
     return {
       value: await new Response(result.stream).json(),
@@ -19,7 +22,7 @@ const blobStore = {
   async write(name, value, etag) {
     const options = { access: 'private', contentType: 'application/json', addRandomSuffix: false };
     try {
-      await put(name, JSON.stringify(value), etag ? { ...options, allowOverwrite: true, ifMatch: etag } : options);
+      await put(folder + name, JSON.stringify(value), etag ? { ...options, allowOverwrite: true, ifMatch: etag } : options);
     } catch (error) {
       if (error instanceof BlobPreconditionFailedError) throw new ConflictError();
       if (!etag && await this.read(name)) throw new ConflictError();
