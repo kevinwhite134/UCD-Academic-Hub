@@ -1,0 +1,13 @@
+{
+  "name": "ucd-academic-hub-web",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "dev": "node dev-server.js",
+    "test": "node --test test/*.test.js"
+  },
+  "dependencies": {
+    "@vercel/blob": "^3.0.1"
+  }
+}

@@ -14,6 +14,12 @@ University grade tracking can become messy quickly: modules have different credi
 - What grade do I need in the remaining work to pass or reach a target?
 - Are my assessment weights valid and complete?
 
+## Web Version
+
+[`web/`](web/) holds a website version for phone, tablet and laptop. It has the same five screens and the same calculations, with one password-protected copy of your data shared by all your devices. See [web/README.md](web/README.md) for how it works, how to run it and how to deploy it.
+
+The rest of this page describes the original desktop app.
+
 ## Features
 
 - **Academic dashboard** with current GPA, module pass count, course completion, and next deadline.

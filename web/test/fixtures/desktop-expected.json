@@ -1,0 +1,14 @@
+{
+  "modules": {
+    "module-0": {"totalWeight": 100.0, "completedWeight": 100.0, "securedGrade": 50.8525, "remainingWeight": 0.0, "requiredToPass": 0.0, "passStatus": "Already Passed", "maximumPossible": 50.8525, "letter": "D+", "average": 55.175, "order": ["a-0-0", "a-0-3", "a-0-2", "a-0-1"]},
+    "module-1": {"totalWeight": 100.0, "completedWeight": 100.0, "securedGrade": 34.910000000000004, "remainingWeight": 0.0, "requiredToPass": null, "passStatus": "Mathematically Impossible", "maximumPossible": 34.910000000000004, "letter": "E", "average": 46.575, "order": ["a-1-3", "a-1-1", "a-1-2", "a-1-0"]},
+    "module-2": {"totalWeight": 100.0, "completedWeight": 87.5, "securedGrade": 64.485, "remainingWeight": 12.5, "requiredToPass": 0.0, "passStatus": "Already Passed", "maximumPossible": 76.985, "letter": "A-", "average": 65.46666666666667, "order": ["a-2-2", "a-2-1", "a-2-3", "a-2-0"]},
+    "module-3": {"totalWeight": 85.0, "completedWeight": 37.5, "securedGrade": 17.6175, "remainingWeight": 62.5, "requiredToPass": 35.812, "passStatus": "On Track", "maximumPossible": 80.1175, "letter": "B+", "average": 43.8, "order": ["a-3-0", "a-3-3", "a-3-1", "a-3-2"]},
+    "module-4": {"totalWeight": 100.0, "completedWeight": 65.0, "securedGrade": 53.045, "remainingWeight": 35.0, "requiredToPass": 0.0, "passStatus": "Already Passed", "maximumPossible": 88.045, "letter": "A", "average": 69.25, "order": ["a-4-3", "a-4-1", "a-4-0", "a-4-2"]},
+    "module-5": {"totalWeight": 0.0, "completedWeight": 0.0, "securedGrade": 0.0, "remainingWeight": 100.0, "requiredToPass": 40.0, "passStatus": "On Track", "maximumPossible": 100.0, "letter": "A+", "average": null, "order": []}
+  },
+  "currentGpa": 0.96,
+  "firstWeek": 0,
+  "lastWeek": 17,
+  "weeks": {"0": 1, "1": 1, "3": 1, "5": 1, "6": 1, "7": 1, "8": 2, "9": 2, "10": 2, "11": 2, "13": 2, "15": 1, "16": 2, "17": 1}
+}
